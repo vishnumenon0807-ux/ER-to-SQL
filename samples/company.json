@@ -1,0 +1,54 @@
+{
+  "entities": [
+    {"name": "Employee", "attributes": [
+      {"name": "SSN", "primary_key": true},
+      {"name": "Name", "components": ["First Name", "Last Name"]},
+      {"name": "Salary"},
+      {"name": "Birth Date"},
+      {"name": "Age", "derived": true},
+      {"name": "Phone", "multivalued": true}
+    ]},
+    {"name": "Department", "attributes": [
+      {"name": "Dept No", "primary_key": true},
+      {"name": "Dept Name", "unique": true, "nullable": false},
+      {"name": "Location", "multivalued": true}
+    ]},
+    {"name": "Project", "attributes": [
+      {"name": "Project No", "primary_key": true},
+      {"name": "Project Name"},
+      {"name": "Budget"}
+    ]},
+    {"name": "Dependent", "weak": true, "attributes": [
+      {"name": "Dependent Name", "partial_key": true},
+      {"name": "Relationship"},
+      {"name": "Birth Date"}
+    ]}
+  ],
+  "relationships": [
+    {"name": "Works For", "participants": [
+      {"entity": "Department", "cardinality": "one", "participation": "partial"},
+      {"entity": "Employee", "cardinality": "many", "participation": "total"}
+    ]},
+    {"name": "Manages", "participants": [
+      {"entity": "Employee", "cardinality": "one", "participation": "partial", "role": "manager"},
+      {"entity": "Department", "cardinality": "one", "participation": "total"}
+    ], "attributes": [{"name": "Start Date"}]},
+    {"name": "Supervises", "participants": [
+      {"entity": "Employee", "cardinality": "one", "participation": "partial", "role": "supervisor"},
+      {"entity": "Employee", "cardinality": "many", "participation": "partial", "role": "supervisee"}
+    ]},
+    {"name": "Works On", "participants": [
+      {"entity": "Employee", "cardinality": "many", "participation": "partial"},
+      {"entity": "Project", "cardinality": "many", "participation": "partial"}
+    ], "attributes": [{"name": "Hours"}]},
+    {"name": "Controls", "participants": [
+      {"entity": "Department", "cardinality": "one", "participation": "partial"},
+      {"entity": "Project", "cardinality": "many", "participation": "total"}
+    ]},
+    {"name": "Has Dependent", "identifying": true, "participants": [
+      {"entity": "Employee", "cardinality": "one", "participation": "partial"},
+      {"entity": "Dependent", "cardinality": "many", "participation": "total"}
+    ]}
+  ],
+  "notes": ["This is the built-in sample (the classic COMPANY schema), not a reading of your photo."]
+}

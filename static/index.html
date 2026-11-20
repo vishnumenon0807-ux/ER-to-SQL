@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>er2pg: hand-drawn ER diagram to PostgreSQL</title>
+<style>
+  :root {
+    --paper: #f7f4ec; --card: #fffdf8; --ink: #1c2541; --soft: #5b6480; --line: #d9d3c3;
+    --blue: #2447b5; --red: #b3261e; --green: #1d6b3a; --code-bg: #171c2e; --code-fg: #e6e9f5;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; color: var(--ink); background: var(--paper);
+    background-image: linear-gradient(#e9e4d6 1px, transparent 1px), linear-gradient(90deg, #e9e4d6 1px, transparent 1px);
+    background-size: 24px 24px;
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  header { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; padding: 22px 28px 6px; }
+  h1 { margin: 0; font: 700 26px/1 ui-monospace, "Cascadia Code", Consolas, monospace; letter-spacing: -0.5px; }
+  h1 span { color: var(--blue); }
+  header p { margin: 0; color: var(--soft); }
+  #status { margin-left: auto; font-size: 13px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 99px; background: var(--card); }
+  main { padding: 14px 28px 40px; display: grid; gap: 16px; grid-template-columns: 1fr 1fr; max-width: 1500px; margin: 0 auto; }
+  section { background: var(--card); border: 1.5px solid var(--ink); border-radius: 10px; box-shadow: 3px 3px 0 var(--ink); min-width: 0; display: flex; flex-direction: column; }
+  section > h2 { margin: 0; padding: 10px 14px; font-size: 14px; border-bottom: 1.5px solid var(--ink); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  h2 .n { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--ink); color: var(--card); font-size: 12px; }
+  h2 .tools { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-weight: 400; }
+  .body { padding: 14px; flex: 1; min-height: 0; }
+  .wide { grid-column: 1 / -1; }
+  button, .btn {
+    font: inherit; font-size: 13px; cursor: pointer; padding: 5px 11px; border-radius: 6px;
+    border: 1.5px solid var(--ink); background: var(--card); color: var(--ink);
+  }
+  button:hover { background: #efeadb; }
+  button.primary { background: var(--blue); color: #fff; border-color: var(--blue); }
+  button.primary:hover { background: #1b3791; }
+  button:disabled { opacity: .5; cursor: default; }
+  label.opt { font-size: 13px; color: var(--soft); display: inline-flex; gap: 4px; align-items: center; }
+  #drop {
+    border: 2px dashed var(--soft); border-radius: 8px; min-height: 320px; height: 100%;
+    display: grid; place-items: center; text-align: center; padding: 18px; cursor: pointer; position: relative;
+  }
+  #drop.over { border-color: var(--blue); background: #eef2ff; }
+  #drop img { max-width: 100%; max-height: 520px; border-radius: 4px; }
+  #drop .hint { color: var(--soft); }
+  #drop .hint b { color: var(--ink); font-size: 17px; display: block; margin-bottom: 6px; }
+  #busy { position: absolute; inset: 0; background: rgba(255,253,248,.88); display: none; place-items: center; border-radius: 8px; font-weight: 600; }
+  #busy.on { display: grid; }
+  .spin { width: 26px; height: 26px; border: 3px solid var(--line); border-top-color: var(--blue); border-radius: 50%; animation: s 0.8s linear infinite; margin: 0 auto 10px; }
+  @keyframes s { to { transform: rotate(360deg); } }
+  #diagram { min-height: 320px; overflow: auto; display: grid; place-items: center; }
+  #diagram svg { max-width: 100%; height: auto; }
+  .empty { color: var(--soft); text-align: center; }
+  #notes { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+  #notes li { padding: 7px 10px; border-left: 4px solid var(--red); background: #fdf1ef; border-radius: 0 6px 6px 0; font-size: 14px; }
+  #notes li.note { border-color: #b7791f; background: #fdf6e3; }
+  #notes li.ok { border-color: var(--green); background: #edf7f0; }
+  pre#sql {
+    margin: 0; padding: 14px 16px; background: var(--code-bg); color: var(--code-fg); border-radius: 6px;
+    font: 13px/1.55 ui-monospace, "Cascadia Code", Consolas, monospace; overflow: auto; max-height: 640px; min-height: 120px; white-space: pre;
+  }
+  pre .k { color: #8fb4ff; } pre .t { color: #f2c779; } pre .c { color: #7f8aa8; font-style: italic; }
+  #runout { margin-top: 12px; font-size: 14px; display: none; padding: 10px 12px; border-radius: 6px; }
+  #runout.ok { display: block; background: #edf7f0; border: 1px solid var(--green); }
+  #runout.err { display: block; background: #fdf1ef; border: 1px solid var(--red); white-space: pre-wrap; font-family: ui-monospace, Consolas, monospace; }
+  #runout table { border-collapse: collapse; margin-top: 6px; }
+  #runout td, #runout th { text-align: left; padding: 2px 14px 2px 0; font-size: 13px; }
+  textarea#json {
+    width: 100%; height: 420px; resize: vertical; padding: 10px; border: 1px solid var(--line); border-radius: 6px;
+    font: 12.5px/1.5 ui-monospace, Consolas, monospace; background: #fff; color: var(--ink);
+  }
+  #jsonerr { color: var(--red); font-size: 13px; margin-top: 6px; white-space: pre-wrap; }
+  details summary { cursor: pointer; padding: 10px 14px; font-weight: 600; font-size: 14px; }
+  details .body { padding-top: 0; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; padding: 12px; } header { padding: 16px 12px 4px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>er<span>2</span>pg</h1>
+  <p>Photograph an ER diagram, get a PostgreSQL schema you can run.</p>
+  <span id="status">checking…</span>
+</header>
+
+<main>
+  <section>
+    <h2><span class="n">1</span> Your drawing
+      <span class="tools">
+        <button id="sampleBtn">Use sample diagram</button>
+        <button id="pickBtn" class="primary">Upload photo</button>
+      </span>
+    </h2>
+    <div class="body">
+      <div id="drop">
+        <div class="hint" id="hint"><b>Drop a photo here</b>or click to choose one. You can also paste a screenshot with Ctrl+V.<br>Chen and crow's foot notation both work.</div>
+        <img id="preview" alt="Uploaded ER diagram" hidden>
+        <div id="busy"><div><div class="spin"></div>Reading the diagram…</div></div>
+      </div>
+      <input type="file" id="file" accept="image/*" hidden>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="n">2</span> What was read <span class="tools"><span class="opt" style="font-size:13px;color:var(--soft)">compare this with your drawing</span></span></h2>
+    <div class="body"><div id="diagram"><p class="empty">The diagram, redrawn from what the model read, appears here.</p></div></div>
+  </section>
+
+  <section class="wide" id="notesBox" hidden>
+    <h2>Things to check</h2>
+    <div class="body"><ul id="notes"></ul></div>
+  </section>
+
+  <section class="wide">
+    <h2><span class="n">3</span> PostgreSQL
+      <span class="tools">
+        <label class="opt"><input type="checkbox" id="optDrop"> DROP TABLE first</label>
+        <label class="opt"><input type="checkbox" id="optIdx" checked> index foreign keys</label>
+        <button id="runBtn" disabled>Run in Postgres</button>
+        <button id="copyBtn" disabled>Copy</button>
+        <button id="dlBtn" disabled>Download .sql</button>
+      </span>
+    </h2>
+    <div class="body">
+      <pre id="sql"><span class="c">-- Your schema will appear here.</span></pre>
+      <div id="runout"></div>
+    </div>
+  </section>
+
+  <section class="wide">
+    <details>
+      <summary>Fix a misread: edit the extracted model (JSON)</summary>
+      <div class="body">
+        <p style="margin-top:0;color:var(--soft);font-size:14px">If a cardinality or key was read wrongly, change it here and apply. The SQL is rebuilt from this model by fixed rules, with no second call to the vision model.</p>
+        <textarea id="json" spellcheck="false"></textarea>
+        <div id="jsonerr"></div>
+        <p><button id="applyBtn" class="primary" disabled>Apply edits</button></p>
+      </div>
+    </details>
+  </section>
+</main>
+
+<script type="module">
+const $ = id => document.getElementById(id);
+const state = { model: null, sql: "" };
+let mermaid = null, renderCount = 0;
+
+const esc = s => s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+const KEYWORDS = /\b(CREATE TABLE|CREATE INDEX|ALTER TABLE|ADD CONSTRAINT|DROP TABLE IF EXISTS|PRIMARY KEY|FOREIGN KEY|REFERENCES|ON DELETE|CASCADE|SET NULL|NOT NULL|UNIQUE|GENERATED ALWAYS AS IDENTITY|ON)\b/g;
+const TYPES = /\b(TEXT|INTEGER|BIGINT|SMALLINT|NUMERIC(?:\(\d+(?:,\d+)?\))?|VARCHAR(?:\(\d+\))?|CHAR(?:\(\d+\))?|BOOLEAN|DATE|TIMESTAMPTZ|TIMESTAMP|TIME|DOUBLE PRECISION|REAL|UUID|JSONB)\b/g;
+function highlight(sql) {
+  return sql.split("\n").map(line => {
+    const e = esc(line);
+    if (e.trimStart().startsWith("--")) return `<span class="c">${e}</span>`;
+    return e.replace(KEYWORDS, '<span class="k">$1</span>').replace(TYPES, '<span class="t">$1</span>');
+  }).join("\n");
+}
+
+async function api(path, options) {
+  const r = await fetch(path, options);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail || data));
+  return data;
+}
+
+async function drawDiagram(text) {
+  const box = $("diagram");
+  try {
+    if (!mermaid) {
+      await new Promise((ok, bad) => {
+        const tag = document.createElement("script");
+        tag.src = "/static/vendor/mermaid.min.js"; tag.onload = ok; tag.onerror = () => bad(new Error("mermaid.min.js did not load"));
+        document.head.append(tag);
+      });
+      mermaid = window.mermaid;
+      mermaid.initialize({ startOnLoad: false, theme: "neutral", securityLevel: "strict" });
+    }
+    const { svg } = await mermaid.render("er" + (++renderCount), text);
+    box.innerHTML = svg;
+  } catch (err) {
+    box.innerHTML = `<pre style="font-size:12px;white-space:pre-wrap;text-align:left">${esc(text)}</pre>`;
+    console.warn("Mermaid could not draw the diagram, showing its source instead.", err);
+  }
+}
+
+function show(data) {
+  state.model = data.model; state.sql = data.sql;
+  $("sql").innerHTML = highlight(data.sql);
+  $("json").value = JSON.stringify(data.model, null, 2);
+  $("jsonerr").textContent = "";
+  $("runout").className = ""; $("runout").innerHTML = "";
+  for (const id of ["runBtn", "copyBtn", "dlBtn", "applyBtn"]) $(id).disabled = false;
+
+  const notes = $("notes"); notes.innerHTML = "";
+  const add = (text, cls) => { const li = document.createElement("li"); li.textContent = text; if (cls) li.className = cls; notes.append(li); };
+  (data.model.notes || []).forEach(n => add("Reading the photo: " + n, "note"));
+  (data.warnings || []).forEach(w => add(w));
+  if (!notes.children.length) add(`Read ${data.model.entities.length} entities and ${data.model.relationships.length} relationships into ${data.table_count} tables with nothing flagged.`, "ok");
+  $("notesBox").hidden = false;
+  drawDiagram(data.mermaid);
+}
+
+function fail(message) {
+  $("notes").innerHTML = ""; const li = document.createElement("li"); li.textContent = message; $("notes").append(li);
+  $("notesBox").hidden = false;
+}
+
+async function upload(file) {
+  if (!file || !file.type.startsWith("image/")) return fail("That is not an image file.");
+  $("preview").src = URL.createObjectURL(file); $("preview").hidden = false; $("hint").hidden = true;
+  $("busy").classList.add("on");
+  try {
+    const form = new FormData(); form.append("file", file);
+    show(await api("/api/extract", { method: "POST", body: form }));
+  } catch (err) { fail(err.message); }
+  finally { $("busy").classList.remove("on"); }
+}
+
+async function recompile(model) {
+  const body = JSON.stringify({ model, drop_existing: $("optDrop").checked, fk_indexes: $("optIdx").checked });
+  show(await api("/api/compile", { method: "POST", headers: { "Content-Type": "application/json" }, body }));
+}
+
+$("pickBtn").onclick = () => $("file").click();
+$("drop").onclick = () => $("file").click();
+$("file").onchange = e => { upload(e.target.files[0]); e.target.value = ""; };
+$("drop").ondragover = e => { e.preventDefault(); $("drop").classList.add("over"); };
+$("drop").ondragleave = () => $("drop").classList.remove("over");
+$("drop").ondrop = e => { e.preventDefault(); $("drop").classList.remove("over"); upload(e.dataTransfer.files[0]); };
+document.addEventListener("paste", e => {
+  if (e.target.id === "json") return;
+  const item = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith("image/"));
+  if (item) upload(item.getAsFile());
+});
+
+$("sampleBtn").onclick = async () => {
+  $("preview").hidden = true; $("hint").hidden = false;
+  $("hint").innerHTML = "<b>Sample model loaded</b>This is the textbook COMPANY schema, used without a photo so you can try the rest of the pipeline.";
+  try { const d = await api("/api/sample"); show(d); if ($("optDrop").checked || !$("optIdx").checked) recompile(d.model); }
+  catch (err) { fail(err.message); }
+};
+
+$("optDrop").onchange = $("optIdx").onchange = () => { if (state.model) recompile(state.model).catch(e => fail(e.message)); };
+
+$("applyBtn").onclick = async () => {
+  try { await recompile(JSON.parse($("json").value)); }
+  catch (err) { $("jsonerr").textContent = "Could not apply: " + err.message; }
+};
+
+$("copyBtn").onclick = async () => {
+  await navigator.clipboard.writeText(state.sql);
+  $("copyBtn").textContent = "Copied"; setTimeout(() => $("copyBtn").textContent = "Copy", 1200);
+};
+
+$("dlBtn").onclick = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([state.sql], { type: "text/plain" }));
+  a.download = "schema.sql"; a.click(); URL.revokeObjectURL(a.href);
+};
+
+// Runs the generated SQL in PGlite: real PostgreSQL compiled to WebAssembly, inside this tab.
+$("runBtn").onclick = async () => {
+  const out = $("runout"), btn = $("runBtn");
+  btn.disabled = true; btn.textContent = "Running…";
+  try {
+    const { PGlite } = await import("/static/vendor/pglite/index.js");
+    const db = new PGlite();
+    await db.exec(state.sql);
+    const res = await db.query(`
+      SELECT t.table_name AS name,
+             (SELECT count(*) FROM information_schema.columns c WHERE c.table_schema = 'public' AND c.table_name = t.table_name) AS columns,
+             (SELECT count(*) FROM information_schema.table_constraints k WHERE k.table_schema = 'public' AND k.table_name = t.table_name AND k.constraint_type = 'FOREIGN KEY') AS fks
+      FROM information_schema.tables t WHERE t.table_schema = 'public' ORDER BY 1`);
+    const version = (await db.query("SHOW server_version")).rows[0].server_version;
+    await db.close();
+    out.className = "ok";
+    out.innerHTML = `<b>Ran without errors on PostgreSQL ${esc(String(version))}</b> (in this browser tab). ${res.rows.length} tables created:` +
+      "<table><tr><th>table</th><th>columns</th><th>foreign keys</th></tr>" +
+      res.rows.map(r => `<tr><td>${esc(r.name)}</td><td>${r.columns}</td><td>${r.fks}</td></tr>`).join("") + "</table>";
+  } catch (err) {
+    out.className = "err"; out.textContent = "PostgreSQL rejected the schema:\n" + (err.message || err);
+  } finally { btn.disabled = false; btn.textContent = "Run in Postgres"; }
+};
+
+api("/api/health").then(h => {
+  $("status").textContent = h.provider ? `vision: ${h.provider}` : "no API key set, sample only";
+}).catch(() => { $("status").textContent = "server not reachable"; });
+</script>
+</body>
+</html>
